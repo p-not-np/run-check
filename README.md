@@ -29,8 +29,9 @@ OpenClaw may ask you to confirm the installation.
 | Empty | No output, although nearly all other runs of the same job had some |
 | Malformed | Not valid JSON, although nearly all other runs of the same job gave valid JSON |
 
-"Nearly all" means at least three runs, and three for each one that is different. A job without such a habit is never marked empty or
-malformed.
+"Nearly all" means at least three runs, and three for each one that is different. If the job had that habit and its latest runs are all
+different, more in a row than ever before, they stay marked until the earlier runs leave the history. This also happens when you change
+on purpose what a job gives. A job without such a habit is never marked empty or malformed.
 
 Other runs without output are counted as "silent" and not marked: many jobs speak only when there is something to report, and
 OpenClaw does not always record whether that was so. What cannot be judged is counted as "not judged", never as "ok": for example

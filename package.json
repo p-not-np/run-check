@@ -1,6 +1,6 @@
 {
   "name": "@p-not-np/run-check",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Find the scheduled runs (cron jobs) that came back empty, failed or malformed. No model call, nothing leaves your computer.",
   "type": "module",
   "license": "MIT",

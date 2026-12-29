@@ -11,6 +11,42 @@ const LISTED = 5; // marked runs shown per job
 // A habit of the job: at least 3 runs, and 3 for every one that is different. Only then is the different one marked.
 const usually = (yes, no) => yes >= 3 && yes >= 3 * no;
 
+// How the job shows the habit: in all its runs, or in those before the last unbroken row of different ones. A job that stopped
+// working stays marked that way. A row no longer than an earlier one does not count: such pauses belong to the job.
+// "kinds" are in the order of time. Runs of no kind say nothing about it, so they neither end a row nor belong to it.
+function habit(yes, no, kinds) {
+  if (usually(yes, no)) return "nearly all other runs of this job";
+  const told = kinds.filter(Boolean);
+  const before = told.slice(0, told.findLastIndex((kind) => kind !== "different") + 1);
+  const good = before.filter((kind) => kind === "usual").length;
+  let row = 0;
+  let longest = 0;
+  for (const kind of before) longest = Math.max(longest, (row = kind === "usual" ? 0 : row + 1));
+  return usually(good, before.length - good) && told.length - before.length > longest ? "nearly all runs of this job before" : undefined;
+}
+
+// With best-effort delivery OpenClaw calls the run succeeded although the result never arrived
+const isLost = ({ completionStatus: completion, deliveryStatus: delivery, deliverySuppressionReason: held }) =>
+  completion === "failed" || (completion === "succeeded" && delivery === "not-delivered" && !held);
+const arrived = ({ completionStatus: completion, deliveryStatus: delivery, deliverySuppressionReason: held }) =>
+  completion === "succeeded" && !held && ["delivered", "not-requested"].includes(delivery);
+const isOnPurpose = (run) => ["silent", "heartbeat"].includes(run.deliverySuppressionReason);
+const saysNothing = (run) => run.status !== "ok" || run.triggerFired === false || isLost(run);
+
+// Only a run that shows the job at work is "usual" or a "pause", and so ends a row
+function speaking({ run, text, form: shape }) {
+  if (saysNothing(run)) return undefined;
+  if (isOnPurpose(run) || run.result) return "pause"; // the agent said that there is nothing, or left a note
+  if (arrived(run) && (shape || (!text && run.deliveryStatus === "delivered"))) return "usual"; // without a text: a picture, for example
+  return !text && (run.deliverySuppressionReason === "empty" || run.deliveryStatus === "not-requested") ? "different" : undefined;
+}
+
+function givingJson({ run, form: shape }) {
+  if (saysNothing(run) || isOnPurpose(run)) return undefined;
+  if (shape === "text") return "different";
+  return shape === "json" && arrived(run) ? "usual" : undefined;
+}
+
 export async function readAll(call, method, key, params) {
   const found = [];
   for (let offset = 0; ; ) {
@@ -55,6 +91,8 @@ function parses(text) {
   }
 }
 
+const startOf = (run) => run.runAtMs ?? run.ts;
+
 export function check(jobs, runs) {
   const groups = new Map(jobs.map((job) => [job.id, { name: job.displayName || job.name, job, runs: [] }]));
   const seen = new Set(); // a run that ends while we read moves the pages, so one can come twice
@@ -75,31 +113,30 @@ export function check(jobs, runs) {
       const note = Boolean(run.result) || (job?.payload?.skipIfScratchEmpty && text === "Automation scratch is explicitly empty");
       return { run, text, note, form: text && hasResult && !note && run.status === "ok" ? (isCut(run, text, job.payload) ? "cut" : form(text)) : undefined };
     });
+    const byTime = ended.toSorted((a, b) => startOf(a.run) - startOf(b.run)); // the Gateway gives the newest first
     const number = (test) => ended.filter(test).length;
-    const usuallyJson = usually(number((one) => one.form === "json"), number((one) => one.form === "text"));
-    const usuallySpeaks = usually(number((one) => one.form), number((one) => !one.text && one.run.status === "ok"));
+    const usuallyJson = habit(number((one) => one.form === "json"), number((one) => one.form === "text"), byTime.map(givingJson));
+    const usuallySpeaks = habit(number((one) => one.form), number((one) => !one.text && one.run.status === "ok"), byTime.map(speaking));
     return { name, runs: ended.map((one) => judge(one, { hasResult, usuallyJson, usuallySpeaks })) };
   });
 }
 
 // "ok" only where OpenClaw's record shows it. test/check.test.js has a table of every record a finished run can have.
 function judge({ run, text, form: shape, note }, { hasResult, usuallyJson, usuallySpeaks }) {
-  const mark = (state, reason) => ({ at: run.runAtMs ?? run.ts, state, reason });
-  const { status, completionStatus: completion, deliveryStatus: delivery, deliverySuppressionReason: held } = run;
+  const mark = (state, reason) => ({ at: startOf(run), state, reason });
+  const { status, deliveryStatus: delivery, deliverySuppressionReason: held } = run;
   if (status === "error") return mark("failed", run.error || "the run ended with an error");
   // A skipped run carries the delivery of the run before it
   if (status !== "ok" || run.triggerFired === false) return mark("not judged");
-  // With best-effort delivery OpenClaw calls the run succeeded although the result never arrived
-  const lost = completion === "failed" || (completion === "succeeded" && delivery === "not-delivered" && !held);
-  if (lost) return mark("failed", `the result was not delivered${run.deliveryError ? `: ${run.deliveryError}` : ""}`);
-  if (held === "silent" || held === "heartbeat" || run.result?.outcome === "no_change") return mark("ok"); // silent on purpose
+  if (isLost(run)) return mark("failed", `the result was not delivered${run.deliveryError ? `: ${run.deliveryError}` : ""}`);
+  if (isOnPurpose(run) || run.result?.outcome === "no_change") return mark("ok"); // silent on purpose
   if (!hasResult || note || shape === "cut") return mark("not judged");
-  if (shape === "text" && usuallyJson) return mark("malformed", "not valid JSON, while nearly all other runs of this job gave valid JSON");
-  if (text) return mark(completion === "succeeded" && !held && ["delivered", "not-requested"].includes(delivery) ? "ok" : "not judged");
+  if (shape === "text" && usuallyJson) return mark("malformed", `not valid JSON, while ${usuallyJson} gave valid JSON`);
+  if (text) return mark(arrived(run) ? "ok" : "not judged");
   // Something may have been sent that is not stored, such as a picture
   if (held !== "empty" && delivery !== "not-requested") return mark("not judged");
   // Without a delivery OpenClaw stores the same for "nothing to report" and for no answer at all
-  return usuallySpeaks ? mark("empty", "no output, while nearly all other runs of this job had some") : mark("silent");
+  return usuallySpeaks ? mark("empty", `no output, while ${usuallySpeaks} had some`) : mark("silent");
 }
 
 // Names and errors come from elsewhere: no control characters may reach the terminal
