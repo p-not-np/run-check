@@ -1,7 +1,7 @@
 {
   "name": "@p-not-np/run-check",
-  "version": "1.0.0",
-  "description": "Find the scheduled runs that came back empty, failed or malformed. No model call, nothing leaves your computer.",
+  "version": "1.0.1",
+  "description": "Find the scheduled runs (cron jobs) that came back empty, failed or malformed. No model call, nothing leaves your computer.",
   "type": "module",
   "license": "MIT",
   "files": ["assets/icon.png", "index.js", "check.js", "openclaw.plugin.json", "README.md", "LICENSE"],
