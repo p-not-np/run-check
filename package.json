@@ -1,0 +1,14 @@
+{
+  "name": "@p-not-np/run-check",
+  "version": "1.0.0",
+  "description": "Find the scheduled runs that came back empty, failed or malformed. No model call, nothing leaves your computer.",
+  "type": "module",
+  "license": "MIT",
+  "files": ["assets/icon.png", "index.js", "check.js", "openclaw.plugin.json", "README.md", "LICENSE"],
+  "peerDependencies": { "openclaw": ">=2026.12.21" },
+  "openclaw": {
+    "extensions": ["./index.js"],
+    "compat": { "pluginApi": ">=2026.12.21", "minGatewayVersion": "2026.12.21" },
+    "build": { "openclawVersion": "2026.12.21", "pluginSdkVersion": "2026.12.21" }
+  }
+}

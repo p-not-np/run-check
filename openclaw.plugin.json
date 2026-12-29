@@ -1,0 +1,17 @@
+{
+  "id": "run-check",
+  "name": "Run Check",
+  "version": "1.0.0",
+  "description": "Find the scheduled runs that came back empty, failed or malformed. No model call, nothing leaves your computer.",
+  "categories": ["infrastructure"],
+  "homepage": "https://p-not-np.app/checked-runs/",
+  "cliCommands": [
+    {
+      "name": "run-check",
+      "description": "Mark scheduled runs that were empty, failed or malformed",
+      "hasSubcommands": false
+    }
+  ],
+  "activation": { "onStartup": false, "onCommands": ["run-check"] },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}
