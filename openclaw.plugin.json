@@ -1,7 +1,7 @@
 {
   "id": "run-check",
   "name": "Run Check",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Find the scheduled runs (cron jobs) that came back empty, failed or malformed. No model call, nothing leaves your computer.",
   "categories": ["infrastructure"],
   "homepage": "https://p-not-np.app/checked-runs/",
